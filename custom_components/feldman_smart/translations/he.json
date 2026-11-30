@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "הגדרת Feldman Smart",
+        "description": "הקמת אחסון מקומי בצד השרת עבור הגדרות Feldman Smart."
+      }
+    },
+    "abort": {
+      "already_configured": "Feldman Smart כבר מוגדרת במערכת."
+    }
+  }
+}

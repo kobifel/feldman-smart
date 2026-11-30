@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Feldman Smart",
+        "description": "Set up local server-side storage for Feldman Smart settings."
+      }
+    },
+    "abort": {
+      "already_configured": "Feldman Smart is already configured."
+    }
+  }
+}
