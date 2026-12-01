@@ -5,7 +5,9 @@ from typing import cast
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
 from .storage import SettingsStore, settings_revision
@@ -36,13 +38,29 @@ def _display_store(hass, connection, message_id):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "feldman_smart/v1/display/get"})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def async_get_display(hass, connection, msg):
     if (store := _display_store(hass, connection, msg["id"])) is None:
         return
     saved = await store.async_load()
-    connection.send_result(msg["id"], dict(entries=saved.get("entries"), revision=settings_revision(saved)))
+    entries = saved.get("entries")
+    if entries is not None and not connection.user.is_admin:
+        registry = er.async_get(hass)
+        can_read = connection.user.permissions.check_entity
+        permitted = {}
+        for key, value in entries.items():
+            kind, _, identifier = key.partition(":")
+            if kind == "entity" and can_read(identifier, POLICY_READ):
+                permitted[key] = value
+            elif kind == "device" and any(
+                can_read(entry.entity_id, POLICY_READ)
+                for entry in er.async_entries_for_device(registry, identifier)
+            ):
+                permitted[key] = value
+        entries = permitted
+    connection.send_result(msg["id"], dict(
+        entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved),
+    ))
 
 
 @websocket_api.websocket_command({
@@ -54,8 +72,19 @@ async def async_get_display(hass, connection, msg):
             vol.Optional("category"): vol.All(str, vol.Length(max=40)),
             vol.Optional("icon"): vol.All(str, vol.Length(max=40)),
             vol.Optional("hidden"): bool,
+            vol.Optional("custom_category"): vol.Match(r"^custom:[0-9a-f]{32}\Z"),
         }
     }, vol.Length(max=10000)),
+    vol.Optional("catalog"): {
+        vol.Required("custom"): vol.All([{
+            vol.Required("id"): vol.Match(r"^custom:[0-9a-f]{32}\Z"),
+            vol.Required("name"): vol.All(str, vol.Length(min=1, max=60)),
+            vol.Required("icon"): vol.All(str, vol.Length(max=40)),
+            vol.Required("color"): vol.In(("BLUE", "GREEN", "PURPLE", "AMBER", "PINK", "GRAY")),
+            vol.Required("hidden"): bool,
+        }], vol.Length(max=100)),
+        vol.Required("order"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=120)),
+    },
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -63,11 +92,28 @@ async def async_set_display(hass, connection, msg):
     if (store := _display_store(hass, connection, msg["id"])) is None:
         return
     entries = msg["entries"]
-    revision = await store.async_replace({"entries": entries}, msg["revision"])
+    saved = await store.async_load()
+    catalog = msg.get("catalog", saved.get("catalog"))
+    if "catalog" not in msg:
+        # Older installers cannot see custom assignments; keep them on legacy writes.
+        for key, previous in saved.get("entries", {}).items():
+            if "custom_category" in previous:
+                entries.setdefault(key, {})["custom_category"] = previous["custom_category"]
+    value = {"entries": entries}
+    if catalog is not None:
+        category_ids = {item["id"] for item in catalog["custom"]}
+        if len(category_ids) != len(catalog["custom"]):
+            connection.send_error(msg["id"], "invalid_catalog", "Duplicate category identifiers")
+            return
+        for entry in entries.values():
+            if entry.get("custom_category") not in category_ids:
+                entry.pop("custom_category", None)
+        value["catalog"] = catalog
+    revision = await store.async_replace(value, msg["revision"])
     if revision is None:
         connection.send_error(msg["id"], "conflict", "Reload device display settings")
     else:
-        connection.send_result(msg["id"], dict(entries=entries, revision=revision))
+        connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision))
 
 
 @callback
