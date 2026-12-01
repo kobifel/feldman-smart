@@ -21,6 +21,53 @@ def async_register_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, async_set_settings)
     websocket_api.async_register_command(hass, async_get_approvals)
     websocket_api.async_register_command(hass, async_set_approvals)
+    websocket_api.async_register_command(hass, async_get_display)
+    websocket_api.async_register_command(hass, async_set_display)
+
+
+@callback
+def _display_store(hass, connection, message_id):
+    if _async_store(hass, connection, message_id) is None:
+        return None
+    key = DOMAIN + ".display"
+    if key not in hass.data:
+        hass.data[key] = SettingsStore(hass, key)
+    return hass.data[key]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "feldman_smart/v1/display/get"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def async_get_display(hass, connection, msg):
+    if (store := _display_store(hass, connection, msg["id"])) is None:
+        return
+    saved = await store.async_load()
+    connection.send_result(msg["id"], dict(entries=saved.get("entries"), revision=settings_revision(saved)))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "feldman_smart/v1/display/set",
+    vol.Required("revision"): vol.Match(r"^[0-9a-f]{64}\Z"),
+    vol.Required("entries"): vol.All({
+        vol.All(vol.Length(max=255), vol.Match(r"^(device|entity):[a-z0-9_.-]+\Z")): {
+            vol.Optional("name"): vol.All(str, vol.Length(min=1, max=255)),
+            vol.Optional("category"): vol.All(str, vol.Length(max=40)),
+            vol.Optional("icon"): vol.All(str, vol.Length(max=40)),
+            vol.Optional("hidden"): bool,
+        }
+    }, vol.Length(max=10000)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def async_set_display(hass, connection, msg):
+    if (store := _display_store(hass, connection, msg["id"])) is None:
+        return
+    entries = msg["entries"]
+    revision = await store.async_replace({"entries": entries}, msg["revision"])
+    if revision is None:
+        connection.send_error(msg["id"], "conflict", "Reload device display settings")
+    else:
+        connection.send_result(msg["id"], dict(entries=entries, revision=revision))
 
 
 @callback
