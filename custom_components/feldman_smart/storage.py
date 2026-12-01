@@ -21,11 +21,11 @@ def settings_revision(settings: dict[str, Any]) -> str:
 class SettingsStore:
     """Read and replace the server-side settings snapshot."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
+    def __init__(self, hass: HomeAssistant, key: str = STORAGE_KEY) -> None:
         self._hass = hass
         self._write_lock = Lock()
         self._store = Store[dict[str, Any]](
-            hass, STORAGE_VERSION, STORAGE_KEY, private=True, atomic_writes=True
+            hass, STORAGE_VERSION, key, private=True, atomic_writes=True
         )
 
     async def async_load(self) -> dict[str, Any]:
