@@ -59,7 +59,7 @@ async def async_get_display(hass, connection, msg):
                 permitted[key] = value
         entries = permitted
     connection.send_result(msg["id"], dict(
-        entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved),
+        entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved), icon_library=True,
     ))
 
 
@@ -80,6 +80,7 @@ async def async_get_display(hass, connection, msg):
             vol.Required("id"): vol.Match(r"^custom:[0-9a-f]{32}\Z"),
             vol.Required("name"): vol.All(str, vol.Length(min=1, max=60)),
             vol.Required("icon"): vol.All(str, vol.Length(max=40)),
+            vol.Optional("icon_id"): vol.Match(r"^(?:[A-Z][A-Za-z0-9]{0,39})?\Z"),
             vol.Required("color"): vol.In(("BLUE", "GREEN", "PURPLE", "AMBER", "PINK", "GRAY")),
             vol.Required("hidden"): bool,
         }], vol.Length(max=100)),
@@ -101,6 +102,13 @@ async def async_set_display(hass, connection, msg):
                 entries.setdefault(key, {})["custom_category"] = previous["custom_category"]
     value = {"entries": entries}
     if catalog is not None:
+        previous_icons = {item["id"]: item for item in (saved.get("catalog") or {}).get("custom", [])}
+        for item in catalog["custom"]:
+            previous = previous_icons.get(item["id"], {})
+            if "icon_id" not in item and item["icon"] == previous.get("icon") and previous.get("icon_id"):
+                item["icon_id"] = previous["icon_id"]
+            elif item.get("icon_id") == "":
+                item.pop("icon_id")
         category_ids = {item["id"] for item in catalog["custom"]}
         if len(category_ids) != len(catalog["custom"]):
             connection.send_error(msg["id"], "invalid_catalog", "Duplicate category identifiers")
@@ -113,7 +121,7 @@ async def async_set_display(hass, connection, msg):
     if revision is None:
         connection.send_error(msg["id"], "conflict", "Reload device display settings")
     else:
-        connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision))
+        connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision, icon_library=True))
 
 
 @callback
