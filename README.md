@@ -42,3 +42,9 @@
 ## הפצה עתידית ב־HACS
 
 תיקייה זו בנויה כשורש מאגר הפצה עם `hacs.json` ו־`custom_components/feldman_smart`. בעת הפצה יש לייצא את תוכן התיקייה לשורש המאגר, לקבוע כתובת תיעוד ייעודית ובעלי קוד, ולבדוק גרסה מתויגת במערכת ניסוי. כתובת האתר במניפסט היא הפניה זמנית לאתר הפרויקט.
+
+### Integration branding
+
+The `custom_components/feldman_smart/brand/` directory contains the text-free icon and the full wordmark at standard and high-density sizes. Both use the original dark badge treatment, which retains contrast in light and dark themes through Home Assistant's standard brand fallback.
+
+Home Assistant 2026.3 and later can serve these files directly from the installed integration. The integration's declared minimum version is 2026.11.3, which includes Marketplace. Older standalone HACS versions may show a placeholder in their catalogue even when the installed integration shows its icon in Home Assistant. The Marketplace catalogue can use brand assets packaged with a published release.
