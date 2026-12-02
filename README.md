@@ -43,6 +43,10 @@
 
 תיקייה זו בנויה כשורש מאגר הפצה עם `hacs.json` ו־`custom_components/feldman_smart`. בעת הפצה יש לייצא את תוכן התיקייה לשורש המאגר, לקבוע כתובת תיעוד ייעודית ובעלי קוד, ולבדוק גרסה מתויגת במערכת ניסוי. כתובת האתר במניפסט היא הפניה זמנית לאתר הפרויקט.
 
+## License
+
+The [MIT license](LICENSE) applies only to the Feldman Smart Home Assistant integration source code and its associated documentation. The Feldman Smart Android app, logos, icons, and other branding assets, including the contents of `custom_components/feldman_smart/brand/`, are expressly excluded. Copyright © 2026 Kobi Nisan Feldman. All rights reserved for the excluded materials.
+
 ### Integration branding
 
 The `custom_components/feldman_smart/brand/` directory contains the text-free icon and the full wordmark at standard and high-density sizes. Both use the original dark badge treatment, which retains contrast in light and dark themes through Home Assistant's standard brand fallback.
