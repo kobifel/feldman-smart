@@ -1,12 +1,13 @@
 {
   "domain": "feldman_smart",
   "name": "Feldman Smart",
-  "codeowners": [],
+  "codeowners": ["@kobifel"],
   "config_flow": true,
   "dependencies": ["websocket_api"],
-  "documentation": "https://feldman-systems.co.il/",
+  "documentation": "https://github.com/kobifel/feldman-smart",
   "integration_type": "service",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/kobifel/feldman-smart/issues",
   "single_config_entry": true,
-  "version": "0.7.0"
+  "version": "0.7.1"
 }
