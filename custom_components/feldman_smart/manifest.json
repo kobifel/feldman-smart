@@ -1,6 +1,7 @@
 {
   "domain": "feldman_smart",
   "name": "Feldman Smart",
+  "after_dependencies": ["mqtt"],
   "codeowners": ["@kobifel"],
   "config_flow": true,
   "dependencies": ["websocket_api"],
@@ -9,5 +10,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/kobifel/feldman-smart/issues",
   "single_config_entry": true,
-  "version": "0.8.1"
+  "version": "0.9.0"
 }
