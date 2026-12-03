@@ -134,8 +134,19 @@ async def get_buttons(hass, connection, msg):
                                "events": [{"type": act.type, "subtype": act.subtype} for act in actions],
                                **diagnostics})
     saved = await runtime.store.async_load()
-    connection.send_result(msg["id"], {"buttons": saved.get("buttons", []), "revision": settings_revision(saved),
+    buttons = saved.get("buttons", [])
+    names = {
+        device.id: device.name or device.name_by_user or device.id
+        for button in buttons
+        if (device := registry.async_get(button["device_id"])) is not None
+    }
+    names.update({
+        candidate["device_id"]: registry.devices[candidate["device_id"]].name or candidate["name"]
+        for candidate in candidates
+    })
+    connection.send_result(msg["id"], {"buttons": buttons, "revision": settings_revision(saved),
                                       "candidates": candidates, "last_seen": runtime.last_seen,
+                                      "device_names": names,
                                       "monitoring": monitoring})
 
 
