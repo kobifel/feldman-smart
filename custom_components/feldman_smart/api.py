@@ -65,7 +65,7 @@ async def async_get_display(hass, connection, msg):
                    and connection.user.permissions.check_entity(key, POLICY_READ)}
     connection.send_result(msg["id"], dict(
         entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved), icon_library=True,
-        actions=actions,
+        actions=actions, action_icon_library=True,
     ))
 
 
@@ -85,6 +85,7 @@ async def async_get_display(hass, connection, msg):
         vol.All(vol.Length(max=255), vol.Match(r"^script\.[a-z0-9_]+\Z")): {
             vol.Optional("name"): vol.All(str, vol.Length(min=1, max=255)),
             vol.Required("icon"): vol.All(str, vol.Length(max=40)),
+            vol.Optional("icon_id"): vol.Match(r"^(?:[A-Z][A-Za-z0-9]{0,39})?\Z"),
             vol.Required("color"): vol.In(("BLUE", "GREEN", "PURPLE", "AMBER", "PINK", "GRAY")),
             vol.Required("order"): vol.All(int, vol.Range(min=0, max=99999)),
             vol.Required("approved"): bool,
@@ -119,6 +120,12 @@ async def async_set_display(hass, connection, msg):
     value = {"entries": entries}
     actions = msg.get("actions", saved.get("actions"))
     if actions is not None:
+        for key, entry in actions.items():
+            previous = saved.get("actions", {}).get(key, {})
+            if entry.get("icon_id") == "":
+                entry.pop("icon_id")
+            elif "icon_id" not in entry and entry["icon"] == previous.get("icon") and previous.get("icon_id"):
+                entry["icon_id"] = previous["icon_id"]
         value["actions"] = actions
     if catalog is not None:
         previous_icons = {item["id"]: item for item in (saved.get("catalog") or {}).get("custom", [])}
@@ -141,7 +148,7 @@ async def async_set_display(hass, connection, msg):
         connection.send_error(msg["id"], "conflict", "Reload device display settings")
     else:
         connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision,
-                                               icon_library=True, actions=actions or {}))
+                                               icon_library=True, actions=actions or {}, action_icon_library=True))
 
 
 @callback
