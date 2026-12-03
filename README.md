@@ -52,3 +52,7 @@ The [MIT license](LICENSE) applies only to the Feldman Smart Home Assistant inte
 The `custom_components/feldman_smart/brand/` directory contains the text-free icon and the full wordmark at standard and high-density sizes. Both use the original dark badge treatment, which retains contrast in light and dark themes through Home Assistant's standard brand fallback.
 
 Home Assistant 2026.3 and later can serve these files directly from the installed integration. The integration's declared minimum version is 2026.11.3, which includes Marketplace. Older standalone HACS versions may show a placeholder in their catalogue even when the installed integration shows its icon in Home Assistant. The Marketplace catalogue can use brand assets packaged with a published release.
+
+## פעולות בגרסה 0.8.0
+
+ה־API הקיים של התצוגה מחזיר אובייקט `actions` עם העדפות עבור ישויות `script.*`. כתיבה דורשת חשבון מנהל ומספר Revision תקף. משתמשים אחרים מקבלים רק פעולות גלויות ומאושרות שיש להם הרשאת קריאה עבורן. גרסאות קודמות של האפליקציה יכולות להמשיך לשמור הגדרות תצוגה בלי לדרוס את הגדרות הפעולות. הגדרות אלה אינן משנות את תוכן הסקריפטים ב־Home Assistant.

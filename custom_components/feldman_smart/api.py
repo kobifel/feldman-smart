@@ -44,6 +44,7 @@ async def async_get_display(hass, connection, msg):
         return
     saved = await store.async_load()
     entries = saved.get("entries")
+    actions = saved.get("actions", {})
     if entries is not None and not connection.user.is_admin:
         registry = er.async_get(hass)
         can_read = connection.user.permissions.check_entity
@@ -58,8 +59,13 @@ async def async_get_display(hass, connection, msg):
             ):
                 permitted[key] = value
         entries = permitted
+    if not connection.user.is_admin:
+        actions = {key: value for key, value in actions.items()
+                   if value.get("approved") and not value.get("hidden")
+                   and connection.user.permissions.check_entity(key, POLICY_READ)}
     connection.send_result(msg["id"], dict(
         entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved), icon_library=True,
+        actions=actions,
     ))
 
 
@@ -74,6 +80,16 @@ async def async_get_display(hass, connection, msg):
             vol.Optional("hidden"): bool,
             vol.Optional("custom_category"): vol.Match(r"^custom:[0-9a-f]{32}\Z"),
         }
+    }, vol.Length(max=10000)),
+    vol.Optional("actions"): vol.All({
+        vol.All(vol.Length(max=255), vol.Match(r"^script\.[a-z0-9_]+\Z")): {
+            vol.Optional("name"): vol.All(str, vol.Length(min=1, max=255)),
+            vol.Required("icon"): vol.All(str, vol.Length(max=40)),
+            vol.Required("color"): vol.In(("BLUE", "GREEN", "PURPLE", "AMBER", "PINK", "GRAY")),
+            vol.Required("order"): vol.All(int, vol.Range(min=0, max=99999)),
+            vol.Required("approved"): bool,
+            vol.Required("hidden"): bool,
+        },
     }, vol.Length(max=10000)),
     vol.Optional("catalog"): {
         vol.Required("custom"): vol.All([{
@@ -101,6 +117,9 @@ async def async_set_display(hass, connection, msg):
             if "custom_category" in previous:
                 entries.setdefault(key, {})["custom_category"] = previous["custom_category"]
     value = {"entries": entries}
+    actions = msg.get("actions", saved.get("actions"))
+    if actions is not None:
+        value["actions"] = actions
     if catalog is not None:
         previous_icons = {item["id"]: item for item in (saved.get("catalog") or {}).get("custom", [])}
         for item in catalog["custom"]:
@@ -121,7 +140,8 @@ async def async_set_display(hass, connection, msg):
     if revision is None:
         connection.send_error(msg["id"], "conflict", "Reload device display settings")
     else:
-        connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision, icon_library=True))
+        connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision,
+                                               icon_library=True, actions=actions or {}))
 
 
 @callback
