@@ -2,14 +2,17 @@
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .api import async_register_api
+from .const import DOMAIN
 from .emergency import KEY, register_emergency_api, start_emergency_buttons
 from .shabbat import register_shabbat_api, start_shabbat
 from .storage import SettingsStore
 
 type FeldmanSmartConfigEntry = ConfigEntry[SettingsStore]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

@@ -1,0 +1,14 @@
+run_shabbat_occurrence:
+  fields:
+    rule:
+      required: true
+      selector:
+        text:
+    at:
+      required: true
+      selector:
+        text:
+    revision:
+      required: true
+      selector:
+        text:
