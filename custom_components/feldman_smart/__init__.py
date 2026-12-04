@@ -6,6 +6,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import async_register_api
 from .emergency import KEY, register_emergency_api, start_emergency_buttons
+from .shabbat import register_shabbat_api, start_shabbat
 from .storage import SettingsStore
 
 type FeldmanSmartConfigEntry = ConfigEntry[SettingsStore]
@@ -15,6 +16,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the settings commands once for this domain."""
     async_register_api(hass)
     register_emergency_api(hass)
+    register_shabbat_api(hass)
     return True
 
 
@@ -24,6 +26,7 @@ async def async_setup_entry(
     """Attach the settings store to this configuration entry."""
     entry.runtime_data = SettingsStore(hass)
     start_emergency_buttons(hass, entry)
+    start_shabbat(hass, entry)
 
 
 async def async_unload_entry(
