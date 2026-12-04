@@ -66,6 +66,7 @@ class ShabbatRules:
         self.plan = {}
         self.status = {}
         self.holidays = []
+        self.preview = []
         self.error = None
 
     def coordinator(self):
@@ -110,7 +111,9 @@ class ShabbatRules:
         registry = er.async_get(self.hass)
         candidates = [entry.entity_id for entry in registry.entities.values()
                       if entry.platform == "jewish_calendar" and entry.domain == "calendar"
-                      and entry.translation_key == "yearly_events" and entry.disabled_by is None]
+                      and (entry.translation_key == "yearly_events"
+                           or entry.unique_id.endswith("-yearly_events"))
+                      and entry.disabled_by is None]
         if len(candidates) != 1 or not self.hass.services.has_service("calendar", "get_events"):
             raise ValueError("calendar_unavailable")
         entity = candidates[0]
@@ -132,10 +135,8 @@ class ShabbatRules:
         self.plan = {}
         self.status = {}
         self.error = None
+        self.preview = []
         coordinator = self.coordinator()
-        if coordinator is None:
-            self.error = "scheduler_unavailable"
-            return
         zone = ZoneInfo(self.hass.config.time_zone)
         now = datetime.now(timezone.utc)
         today = now.astimezone(zone).date()
@@ -144,6 +145,11 @@ class ShabbatRules:
         try:
             events = await self.read_calendar(civil_time(start, datetime.min.time(), zone),
                                               civil_time(end, datetime.min.time(), zone))
+            self.preview = [
+                {"title": event["summary"], "start": event["start"]}
+                for event in events
+                if event.get("summary") and event.get("start", "")[:10] >= today.isoformat()
+            ][:12]
             holidays, boundaries = calendar_events(events, zone)
             if not holidays or not boundaries:
                 raise ValueError("calendar_events_missing")
@@ -178,6 +184,9 @@ class ShabbatRules:
             self.error = str(error) if isinstance(error, ValueError) else "calendar_unavailable"
             self.holidays = []
             desired.clear()
+        if coordinator is None:
+            self.error = self.error or "scheduler_unavailable"
+            return
         existing = coordinator.store.async_get_schedules()
         for schedule_id, schedule in existing.items():
             if (schedule_id.startswith(PREFIX) and schedule_id not in desired
@@ -247,7 +256,7 @@ class ShabbatRules:
 
     def response(self, saved):
         return {"rules": saved, "revision": settings_revision(saved), "holidays": self.holidays,
-                "status": self.status, "error": self.error}
+                "status": self.status, "error": self.error, "events": self.preview}
 
 
 def register_shabbat_api(hass):
