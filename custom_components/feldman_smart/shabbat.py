@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 
 from .const import DOMAIN
-from .shabbat_calendar import calendar_events, civil_time, occurrences
+from .shabbat_calendar import calendar_events, civil_time, event_details, occurrences
 from .storage import SettingsStore, settings_revision
 
 KEY = f"{DOMAIN}.shabbat"
@@ -67,6 +67,7 @@ class ShabbatRules:
         self.status = {}
         self.holidays = []
         self.preview = []
+        self.details = []
         self.error = None
 
     def coordinator(self):
@@ -107,12 +108,11 @@ class ShabbatRules:
                 return False
         return True
 
-    async def read_calendar(self, start, end):
+    async def read_calendar(self, start, end, key="yearly_events"):
         registry = er.async_get(self.hass)
         candidates = [entry.entity_id for entry in registry.entities.values()
                       if entry.platform == "jewish_calendar" and entry.domain == "calendar"
-                      and (entry.translation_key == "yearly_events"
-                           or entry.unique_id.endswith("-yearly_events"))
+                      and (entry.translation_key == key or entry.unique_id.endswith(f"-{key}"))
                       and entry.disabled_by is None]
         if len(candidates) != 1 or not self.hass.services.has_service("calendar", "get_events"):
             raise ValueError("calendar_unavailable")
@@ -136,6 +136,7 @@ class ShabbatRules:
         self.status = {}
         self.error = None
         self.preview = []
+        self.details = []
         coordinator = self.coordinator()
         zone = ZoneInfo(self.hass.config.time_zone)
         now = datetime.now(timezone.utc)
@@ -145,6 +146,12 @@ class ShabbatRules:
         try:
             events = await self.read_calendar(civil_time(start, datetime.min.time(), zone),
                                               civil_time(end, datetime.min.time(), zone))
+            try:
+                daily = await self.read_calendar(civil_time(today, datetime.min.time(), zone),
+                                                 civil_time(end, datetime.min.time(), zone), "daily_events")
+            except (ValueError, HomeAssistantError):
+                daily = []
+            self.details = event_details(events, daily, zone, today, now)
             self.preview = [
                 {"title": event["summary"], "start": event["start"]}
                 for event in events
@@ -256,7 +263,8 @@ class ShabbatRules:
 
     def response(self, saved):
         return {"rules": saved, "revision": settings_revision(saved), "holidays": self.holidays,
-                "status": self.status, "error": self.error, "events": self.preview}
+                "status": self.status, "error": self.error, "events": self.preview,
+                "event_details": self.details}
 
 
 def register_shabbat_api(hass):

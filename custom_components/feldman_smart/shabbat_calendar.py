@@ -12,6 +12,15 @@ LABELS = {
 PERMITTED = {"melacha permitted holiday", "melacha permitted", "חג מותר במלאכה",
              "חג שמותרת בו מלאכה", "חג (מלאכה מותרת)", "חג שמלאכה מותרת בו",
              "חג שבו מותרת מלאכה"}
+DAYTIME_FASTS = {
+    "asara b’tevet", "asara b'tevet", "tzom gedaliah", "ta’anit esther", "ta'anit esther",
+    "tzom tammuz", "צום עשרה בטבת", "צום גדליה", "תענית אסתר", "צום שבעה עשר בתמוז",
+}
+FAST_ZMANIM = {
+    "עלות השחר": "start", "alot hashachar": "start", "alot hashachar (dawn)": "start",
+    "צאת הכוכבים (18 דק)": "end", "t'set hakochavim (18 min)": "end",
+    "tset hakochavim (18 min)": "end", "tseit hakochavim (18 min)": "end",
+}
 
 
 def civil_time(day, hour, zone):
@@ -56,6 +65,72 @@ def calendar_events(events, zone):
             boundaries.setdefault((instant.astimezone(zone).date(), kind), set()).add(
                 instant.astimezone(timezone.utc))
     return holidays, boundaries
+
+
+def event_details(yearly, daily, zone, today, now):
+    """Return display-only dates and verified boundaries from the two calendars."""
+    holidays, boundaries = calendar_events(yearly, zone)
+    hebrew_dates = {}
+    fast_zmanim = {}
+    for event in daily:
+        start = event.get("start", "")
+        if len(start) == 10 and event.get("summary"):
+            hebrew_dates.setdefault(start, set()).add(event["summary"])
+        elif start and (slot := FAST_ZMANIM.get(event.get("summary", "").casefold().strip())):
+            moment = datetime.fromisoformat(start)
+            if moment.tzinfo is not None:
+                local = moment.astimezone(zone)
+                fast_zmanim.setdefault((local.date(), slot), set()).add(local)
+
+    def holy(day):
+        return day.weekday() == 5 or any(kind == "holy" for _, kind in holidays.get(day, ()))
+
+    result = []
+    for index in range(366):
+        day = today + DAY * index
+        names = holidays.get(day, ())
+        if not names and day.weekday() != 5:
+            continue
+        date_key = day.isoformat()
+        dates = hebrew_dates.get(date_key, set())
+        entry = exit_time = None
+        if holy(day):
+            first = last = day
+            while holy(first - DAY):
+                first -= DAY
+            while holy(last + DAY):
+                last += DAY
+            for side, values in (
+                ("entry", boundaries.get((first - DAY, "entry"), set())),
+                ("exit", boundaries.get((last, "exit"), set())),
+            ):
+                if len(values) == 1:
+                    value = next(iter(values)).astimezone(zone)
+                    if side == "entry":
+                        entry = value
+                    else:
+                        exit_time = value
+            if exit_time is not None and exit_time <= now:
+                continue
+        options = list(names)
+        if day.weekday() == 5:
+            options.insert(0, ("", "shabbat"))
+        for title, kind in options:
+            with_times = kind in {"shabbat", "holy"}
+            start_value = entry if with_times else None
+            end_value = exit_time if with_times else None
+            if kind == "fast" and title.casefold() in DAYTIME_FASTS:
+                dawn = fast_zmanim.get((day, "start"), set())
+                nightfall = fast_zmanim.get((day, "end"), set())
+                start_value = next(iter(dawn)) if len(dawn) == 1 else None
+                end_value = next(iter(nightfall)) if len(nightfall) == 1 else None
+            result.append({
+                "title": title, "kind": kind, "date": date_key,
+                "hebrew_date": next(iter(dates)) if len(dates) == 1 else None,
+                "entry": start_value.isoformat() if start_value else None,
+                "exit": end_value.isoformat() if end_value else None,
+            })
+    return result
 
 
 def occurrences(rule, events, zone, start, end):
