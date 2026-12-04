@@ -59,6 +59,7 @@ class ShabbatRules:
     def __init__(self, hass):
         self.hass = hass
         self.rules = SettingsStore(hass, KEY)
+        self.modules = SettingsStore(hass, DOMAIN + ".optional_modules")
         self.receipts = SettingsStore(hass, KEY + ".receipts")
         self.approvals = SettingsStore(hass, DOMAIN + ".approvals")
         self.display = SettingsStore(hass, DOMAIN + ".display")
@@ -168,7 +169,7 @@ class ShabbatRules:
                     if not await self.approved(rule["actions"]):
                         errors = ["control_approval_required"]
                     else:
-                        times, errors = occurrences(rule, events, zone, start, end)
+                        times, errors = occurrences(rule, events, zone, start, end, daily)
                         for instant in (t for t in times if t > now - timedelta(seconds=90)):
                             local = instant.astimezone(zone)
                             try:
@@ -266,10 +267,21 @@ class ShabbatRules:
                 "status": self.status, "error": self.error, "events": self.preview,
                 "event_details": self.details}
 
+    async def module_status(self):
+        modules = await self.modules.async_load()
+        rules = await self.rules.async_load()
+        return {
+            "show_shabbat": modules.get("show_shabbat", True),
+            "active_rules": sum(rule["enabled"] for rule in rules.values()),
+            "revision": settings_revision(modules),
+        }
+
 
 def register_shabbat_api(hass):
     websocket_api.async_register_command(hass, get_rules)
     websocket_api.async_register_command(hass, set_rule)
+    websocket_api.async_register_command(hass, get_modules)
+    websocket_api.async_register_command(hass, set_modules)
 
     async def dispatch(call):
         if runtime := hass.data.get(KEY):
@@ -298,6 +310,35 @@ def start_shabbat(hass, entry):
     entry.async_on_unload(unload)
     entry.async_on_unload(async_at_started(hass, refresh))
     entry.async_on_unload(async_track_time_interval(hass, refresh, timedelta(minutes=15)))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/v1/shabbat/modules/get"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def get_modules(hass, connection, msg):
+    if runtime := hass.data.get(KEY):
+        connection.send_result(msg["id"], await runtime.module_status())
+    else:
+        connection.send_error(msg["id"], "not_loaded", "Module settings unavailable")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/v1/shabbat/modules/set",
+    vol.Required("revision"): vol.Match(r"^[a-f0-9]{64}\Z"),
+    vol.Required("show_shabbat"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def set_modules(hass, connection, msg):
+    runtime = hass.data.get(KEY)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Module settings unavailable")
+        return
+    settings = await runtime.modules.async_load()
+    if not await runtime.modules.async_replace({**settings, "show_shabbat": msg["show_shabbat"]}, msg["revision"]):
+        connection.send_error(msg["id"], "conflict", "Reload module settings")
+        return
+    connection.send_result(msg["id"], await runtime.module_status())
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/v1/shabbat/get"})
@@ -340,12 +381,15 @@ async def set_rule(hass, connection, msg):
             if not disabling and not await runtime.approved(rule["actions"]):
                 connection.send_error(msg["id"], "control_approval_required", "Control approval required")
                 return
+            boundary = "entry" if rule["timing"].endswith("entry") else "exit"
             if not disabling and (rule["event"] == "specific" and not rule["holiday"] or (
-                rule["timing"] != "fixed" and (rule["event"] == "fast" or (
-                    rule["event"] == "specific" and not any(
-                        item["name"] == rule["holiday"] and item["relative"] for item in runtime.holidays)))
+                rule["timing"] != "fixed" and rule["event"] in {"fast", "specific"} and not any(
+                    item[boundary] and (item["kind"] == "fast" if rule["event"] == "fast"
+                                        else item["title"] == rule["holiday"])
+                    for item in runtime.details
+                )
             )):
-                connection.send_error(msg["id"], "invalid_event", "Selected event requires a fixed time")
+                connection.send_error(msg["id"], "invalid_event", "Selected boundary is unavailable")
                 return
             saved[msg["id"]] = rule
         else:

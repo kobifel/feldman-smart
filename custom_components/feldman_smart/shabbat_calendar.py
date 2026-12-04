@@ -67,9 +67,7 @@ def calendar_events(events, zone):
     return holidays, boundaries
 
 
-def event_details(yearly, daily, zone, today, now):
-    """Return display-only dates and verified boundaries from the two calendars."""
-    holidays, boundaries = calendar_events(yearly, zone)
+def daily_data(daily, zone):
     hebrew_dates = {}
     fast_zmanim = {}
     for event in daily:
@@ -81,6 +79,13 @@ def event_details(yearly, daily, zone, today, now):
             if moment.tzinfo is not None:
                 local = moment.astimezone(zone)
                 fast_zmanim.setdefault((local.date(), slot), set()).add(local)
+    return hebrew_dates, fast_zmanim
+
+
+def event_details(yearly, daily, zone, today, now):
+    """Return display-only dates and verified boundaries from the two calendars."""
+    holidays, boundaries = calendar_events(yearly, zone)
+    hebrew_dates, fast_zmanim = daily_data(daily, zone)
 
     def holy(day):
         return day.weekday() == 5 or any(kind == "holy" for _, kind in holidays.get(day, ()))
@@ -133,9 +138,10 @@ def event_details(yearly, daily, zone, today, now):
     return result
 
 
-def occurrences(rule, events, zone, start, end):
+def occurrences(rule, events, zone, start, end, daily=()):
     """Translate event dates and authoritative boundaries to execution times."""
     holidays, boundaries = calendar_events(events, zone)
+    _, fast_zmanim = daily_data(daily, zone)
     days = [start + DAY * index for index in range((end - start).days + 1)]
     holy = {day for day in days if day.weekday() == 5 or
             any(kind == "holy" for _, kind in holidays.get(day, ()))}
@@ -170,6 +176,17 @@ def occurrences(rule, events, zone, start, end):
                 result.add(civil_time(day, hour, zone))
             except ValueError as error:
                 problems.add(str(error))
+            continue
+        selected_fasts = [name for name, kind in holidays.get(day, ()) if kind == "fast" and (
+            category == "fast" or category == "specific" and name == rule["holiday"])]
+        if selected_fasts and all(name.casefold() in DAYTIME_FASTS for name in selected_fasts):
+            side = "start" if timing.endswith("entry") else "end"
+            values = fast_zmanim.get((day, side), set())
+            if len(values) != 1:
+                problems.add("boundary_unavailable")
+                continue
+            minutes = rule["minutes"] * (-1 if timing.startswith("before") else 1)
+            result.add(next(iter(values)).astimezone(timezone.utc) + timedelta(minutes=minutes))
             continue
         if day not in holy or category == "fast" or (
             category == "specific" and not any(name == rule["holiday"] and kind == "holy"
