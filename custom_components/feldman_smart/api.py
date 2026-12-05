@@ -65,7 +65,7 @@ async def async_get_display(hass, connection, msg):
                    and connection.user.permissions.check_entity(key, POLICY_READ)}
     connection.send_result(msg["id"], dict(
         entries=entries, catalog=saved.get("catalog"), revision=settings_revision(saved), icon_library=True,
-        actions=actions, action_icon_library=True,
+        actions=actions, action_icon_library=True, camera_apps=True,
     ))
 
 
@@ -79,6 +79,7 @@ async def async_get_display(hass, connection, msg):
             vol.Optional("icon"): vol.All(str, vol.Length(max=40)),
             vol.Optional("hidden"): bool,
             vol.Optional("custom_category"): vol.Match(r"^custom:[0-9a-f]{32}\Z"),
+            vol.Optional("camera_app"): vol.In(("SNAPSHOT", "REOLINK", "TAPO")),
         }
     }, vol.Length(max=10000)),
     vol.Optional("actions"): vol.All({
@@ -110,7 +111,13 @@ async def async_set_display(hass, connection, msg):
     if (store := _display_store(hass, connection, msg["id"])) is None:
         return
     entries = msg["entries"]
+    if any("camera_app" in entry and not key.startswith("entity:camera.") for key, entry in entries.items()):
+        connection.send_error(msg["id"], "invalid_camera_app", "Camera app requires a camera entity")
+        return
     saved = await store.async_load()
+    for key, previous in saved.get("entries", {}).items():
+        if "camera_app" in previous:
+            entries.setdefault(key, {}).setdefault("camera_app", previous["camera_app"])
     catalog = msg.get("catalog", saved.get("catalog"))
     if "catalog" not in msg:
         # Older installers cannot see custom assignments; keep them on legacy writes.
@@ -148,7 +155,8 @@ async def async_set_display(hass, connection, msg):
         connection.send_error(msg["id"], "conflict", "Reload device display settings")
     else:
         connection.send_result(msg["id"], dict(entries=entries, catalog=catalog, revision=revision,
-                                               icon_library=True, actions=actions or {}, action_icon_library=True))
+                                               icon_library=True, actions=actions or {}, action_icon_library=True,
+                                               camera_apps=True))
 
 
 @callback
