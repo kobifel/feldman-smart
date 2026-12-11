@@ -1,12 +1,27 @@
-# Feldman Smart ל־Home Assistant
+# Feldman Smart for Home Assistant
 
-אינטגרציה מקומית בתצורת שלד. יעד הפיתוח הראשוני הוא Home Assistant Core 2026.11.3. גרסה זו דורשת Python 3.14.2 ומעלה. Python 3.13 מתאים לבדיקת תחביר ו־JSON מקומית בלבד.
+Feldman Smart is an Android app from Feldman Systems for controlling and configuring a smart home. This integration stores app settings, device presentation and control approvals in Home Assistant and exposes them through its authenticated WebSocket API.
 
-## התקנה עתידית במערכת ניסוי
+The Android app is currently in private beta. Contact [Feldman Systems](https://www.feldman-systems.co.il/) for beta availability. This repository distributes the Home Assistant integration.
 
-1. העתק את `custom_components/feldman_smart` לתוך `custom_components` בתיקיית ההגדרות של מערכת הניסוי.
-2. הפעל מחדש את Home Assistant של מערכת הניסוי כדי לטעון את קובצי האינטגרציה.
-3. פתח Settings → Devices & services → Add integration, בחר **Feldman Smart** ואשר את ההגדרה. אין צורך בהגדרת YAML.
+## Installation
+
+Requires Home Assistant Core 2026.11.3 or later.
+
+1. In HACS or Marketplace, search for **Feldman Smart** and download the integration. While the [HACS catalog submission](https://github.com/hacs/default/pull/15453) is pending, add [kobifel/feldman-smart](https://github.com/kobifel/feldman-smart) as a custom repository of type **Integration**, then select it.
+2. Restart Home Assistant to load the files.
+3. Open **Settings → Devices & services → Add integration**, select **Feldman Smart**, and finish setup in the UI.
+4. In the Android app, configure a connection to the same Home Assistant instance. The app uses the Home Assistant account's permissions. Use a Home Assistant administrator account for installer settings and control approvals.
+
+For updates, keep the existing integration entry to preserve stored settings and approvals.
+
+## Zigbee emergency buttons
+
+This optional feature requires Home Assistant's MQTT integration connected to a broker and a Zigbee button exposed as an MQTT device trigger, for example through Zigbee2MQTT. Configure the discovered button and trigger in the app.
+
+The integration exposes administrator-only commands `feldman_smart/v1/emergency/get` and `feldman_smart/v1/emergency/set`. It subscribes to the configured MQTT trigger topics and publishes the `feldman_smart_emergency_press` Home Assistant event for the app to handle. Emergency calling, SMS and siren are handled by the Android app according to its configuration and permissions. Verify setup in Test mode first.
+
+Discovery and monitoring read Home Assistant MQTT's internal `hass.data[DATA_MQTT].device_triggers` registry. This is a private implementation detail and a Home Assistant MQTT update can break trigger discovery or monitoring. MQTT is required for this feature only. Holyiot BLE buttons connect directly to Android and do not use it.
 
 ## API של הגדרות בגרסה 0.2.0
 
@@ -15,13 +30,6 @@
 - `feldman_smart/v1/settings/get` מחזירה `settings` ו־`revision`. האובייקט הראשוני ריק.
 - `feldman_smart/v1/settings/set` מקבלת את `revision` שנקראה ואת אובייקט `settings` המלא. שדות אופציונליים: `language` עם `he` או `en`, ו־`theme` עם `system`, `light` או `dark`. אובייקט ריק מאפס את ההעדפות. שדות אחרים נדחים.
 - שמירה מחזירה אישור אחרי כתיבה אטומית. השרת מחזיר `conflict` כאשר תמונת המצב השתנתה מאז הקריאה. במקרה כזה יש לקרוא שוב לפני שמירה נוספת.
-
-## בדיקת קבלה במעבדה
-
-1. התקן 0.2.0 במעבדה והפעל מחדש את Home Assistant. השאר את רשומת ההגדרה הקיימת.
-2. התחבר כמנהל ובצע קריאה. שמור את תמונת המצב המקורית. כתוב העדפות ניסוי ובצע קריאה נוספת. השווה את ההעדפות ואת ה־`revision` לערכים שהתקבלו באישור הכתיבה.
-3. שלח גרסה קודמת של `revision` וודא שמתקבל `conflict`. בדוק ששדה שאינו מוכר נדחה ושחשבון רגיל מקבל שגיאת הרשאה בקריאה ובכתיבה.
-4. הפעל מחדש את Home Assistant במעבדה, התחבר מחדש וקרא את ההגדרות. ודא שההעדפות וה־`revision` זהים לאלו שהתקבלו לפני האתחול. שחזר את ההעדפות המקוריות באמצעות ה־`revision` העדכני.
 
 ## אישורי שליטה בגרסה 0.3.0
 
@@ -38,10 +46,6 @@
 ## ספריית אייקונים בגרסה 0.6.0
 
 קטגוריה יכולה לשמור מזהה Material Icons בשדה `icon_id` בנוסף לשדה `icon` הקיים, המשמש גיבוי ללקוחות ישנים. השרת מחזיר `icon_library: true` ומאפשר איפוס בחירה באמצעות מחרוזת ריקה. לקוח ישן ששומר קטגוריה עם אותו אייקון גיבוי משמר את המזהה המורחב.
-
-## הפצה עתידית ב־HACS
-
-תיקייה זו בנויה כשורש מאגר הפצה עם `hacs.json` ו־`custom_components/feldman_smart`. בעת הפצה יש לייצא את תוכן התיקייה לשורש המאגר, לקבוע כתובת תיעוד ייעודית ובעלי קוד, ולבדוק גרסה מתויגת במערכת ניסוי. כתובת האתר במניפסט היא הפניה זמנית לאתר הפרויקט.
 
 ## License
 
