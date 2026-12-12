@@ -7,6 +7,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .api import async_register_api
+from .backup import register_backup_api
 from .const import DOMAIN
 from .emergency import KEY, register_emergency_api, start_emergency_buttons
 from .shabbat import register_shabbat_api, start_shabbat
@@ -20,6 +21,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the settings commands once for this domain."""
     async_register_api(hass)
+    register_backup_api(hass)
     register_emergency_api(hass)
     register_shabbat_api(hass)
     websocket_api.async_register_command(hass, get_telemetry)
